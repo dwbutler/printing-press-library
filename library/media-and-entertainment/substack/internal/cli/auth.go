@@ -183,8 +183,16 @@ profile by name when the installed backend supports it.`,
 			// substack.sid is the real session credential. connect.sid is carried
 			// when present but is not required: live Substack sessions do not always
 			// set it, and demanding it blocks otherwise-valid logged-in users.
+			//
+			// cf_clearance / __cf_bm are Cloudflare's clearance cookies. They are
+			// carried when present but not required (a session that never faced a
+			// challenge may not have them). Without cf_clearance, Cloudflare gates
+			// write-sensitive endpoints: doctor and reads pass, but POST
+			// /comment/feed (notes create) returns a 403 challenge page. Verified
+			// live 2026-07-05 — merging cf_clearance into the jar took the same
+			// notes create from Cloudflare 403 to success.
 			requiredCookies := []string{"substack.sid"}
-			knownCookies := []string{"substack.sid", "connect.sid"}
+			knownCookies := []string{"substack.sid", "connect.sid", "cf_clearance", "__cf_bm"}
 			for _, name := range requiredCookies {
 				if _, ok := cookieMap[name]; !ok {
 					loginURL := "https://" + strings.TrimPrefix(domain, ".")

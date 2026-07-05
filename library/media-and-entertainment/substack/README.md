@@ -126,7 +126,7 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
 
 ## Authentication
 
-Substack uses a session cookie (substack.sid). The only path today is `auth login --chrome` (also accepts `--browser` as an alias) — it reads the cookie from your logged-in Chrome via pycookiecheat / cookies / cookie-scoop-cli and stores it in the OS keyring. There is no password login and no manual cookie-paste subcommand. If your cookie expires, re-run `auth login --chrome`.
+Substack uses a session cookie (substack.sid). The only path today is `auth login --chrome` (also accepts `--browser` as an alias) — it reads the cookie from your logged-in Chrome via pycookiecheat / cookies / cookie-scoop-cli and stores it in the CLI config file at `~/.config/substack-pp-cli/config.toml` (written `0600`, owner-only; server-refreshed cookies land in `~/.local/share/substack-pp-cli/cookies.json`). The credential is plaintext on disk — not the OS keyring — so protect those files like any session token. There is no password login and no manual cookie-paste subcommand. If your cookie expires, re-run `auth login --chrome`.
 
 ## Quick Start
 

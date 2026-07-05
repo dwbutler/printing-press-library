@@ -43,6 +43,15 @@ func uuidV4() string {
 //   paragraph, heading (attrs.level), blockquote, bullet_list, ordered_list
 //   list_item, captionedImage (wraps image2), image2, code_block
 //   twitter2, youtube2, vimeo, spotify2, soundcloud  (typed embeds — URL-based)
+//   button (attrs: url, text, action, class — all CTA menu buttons are this
+//     one node type; Subscribe/Share/Comment differ only by magic-token url)
+//   subscribeWidget (attrs: url, text, language) wrapping ctaCaption
+//
+// Button/widget schemas captured 2026-07-05 from a live draft (created via
+// the editor's Button menu, read back through GET /drafts/{id}) and verified
+// to round-trip: PUT the same JSON, reload editor, buttons render identically
+// to editor-created ones. Magic-token URLs (%%checkout_url%%, %%share_url%%,
+// %%half_magic_comments_url%%) are substituted per-reader by Substack.
 //
 // VERIFIED MARK TYPES:
 //   strong  (NOT "bold" — that's the markdown name, Substack uses "strong")
@@ -51,7 +60,10 @@ func uuidV4() string {
 //   code    (inline code)
 //
 // EXPERIMENTAL (may or may not render — UI test required):
-//   paywall, latex, latex_block, pullquote, button, horizontal_rule
+//   paywall, latex, latex_block, pullquote, horizontal_rule
+//
+// NOT emitted by this converter (publication-context nodes; use --body-json):
+//   directMessage (needs author userId), communityChat (needs pub object)
 //
 // Supported markdown syntax in body input:
 //   # / ## / ### / #### heading
@@ -69,6 +81,12 @@ func uuidV4() string {
 //   $inline math$         -> latex (inline math)
 //   ![alt](url)           -> captionedImage > image2
 //   [paywall]             -> paywall node
+//   {{subscribe}}                    -> button (Subscribe now, %%checkout_url%%)
+//   {{share}}                        -> button (Share, %%share_url%%)
+//   {{comment}}                      -> button (Leave a comment, %%half_magic_comments_url%%)
+//   {{button:Text|https://url}}      -> button (custom CTA)
+//   {{subscribe-widget}}             -> subscribeWidget > ctaCaption (no caption)
+//   {{subscribe-widget:Caption}}     -> subscribeWidget > ctaCaption (with caption)
 //   https://twitter.com/X/status/Y on its own line       -> twitter2
 //   https://www.youtube.com/watch?v=ID                   -> youtube2
 //   https://vimeo.com/ID                                 -> vimeo
@@ -121,6 +139,14 @@ func markdownToProseMirrorExt(md string) string {
 		//    isolating:false, defining:false, draggable:true}
 		if trim == "[paywall]" || trim == "{{paywall}}" {
 			doc.Content = append(doc.Content, &pmNode{Type: "paywall"})
+			i++
+			continue
+		}
+
+		// CTA directives: {{subscribe}}, {{share}}, {{comment}},
+		// {{button:Text|url}}, {{subscribe-widget[:Caption]}} on their own line.
+		if node := parseButtonDirective(trim); node != nil {
+			doc.Content = append(doc.Content, node)
 			i++
 			continue
 		}
@@ -354,6 +380,83 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
+// makeButton builds Substack's CTA button node. All Button-menu variants
+// (Subscribe, Share post, Share publication, Leave a comment, Custom) are
+// this one node type — captured from a live draft and verified to round-trip.
+// action and class were null on every captured variant.
+func makeButton(url, text string) *pmNode {
+	return &pmNode{
+		Type: "button",
+		Attrs: map[string]any{
+			"url":    url,
+			"text":   text,
+			"action": nil,
+			"class":  nil,
+		},
+	}
+}
+
+// parseButtonDirective matches CTA directives on their own line and returns
+// the corresponding verified Substack node, or nil when the line is not a
+// directive (including malformed ones — those fall through to a plain
+// paragraph so the mistake stays visible in the draft instead of vanishing).
+//
+//	{{subscribe}}                -> button, url %%checkout_url%% (per-reader checkout)
+//	{{share}}                    -> button, url %%share_url%%
+//	{{comment}}                  -> button, url %%half_magic_comments_url%%
+//	{{button:Text|https://url}}  -> button, custom text + url
+//	{{subscribe-widget}}         -> subscribeWidget > ctaCaption (empty caption)
+//	{{subscribe-widget:Caption}} -> subscribeWidget > ctaCaption (with caption)
+func parseButtonDirective(s string) *pmNode {
+	if !strings.HasPrefix(s, "{{") || !strings.HasSuffix(s, "}}") || len(s) < 5 {
+		return nil
+	}
+	inner := strings.TrimSpace(s[2 : len(s)-2])
+	switch {
+	case inner == "subscribe":
+		return makeButton("%%checkout_url%%", "Subscribe now")
+	case inner == "share":
+		return makeButton("%%share_url%%", "Share")
+	case inner == "comment":
+		return makeButton("%%half_magic_comments_url%%", "Leave a comment")
+	case strings.HasPrefix(inner, "button:"):
+		rest := strings.TrimPrefix(inner, "button:")
+		// Split on the LAST pipe: button text may contain pipes, a raw URL
+		// cannot (unencoded). Both sides required; the URL must be absolute
+		// http(s) so a typo'd directive surfaces as literal text, not a
+		// button pointing nowhere.
+		sep := strings.LastIndex(rest, "|")
+		if sep < 0 {
+			return nil
+		}
+		text := strings.TrimSpace(rest[:sep])
+		url := strings.TrimSpace(rest[sep+1:])
+		if text == "" || (!strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://")) {
+			return nil
+		}
+		return makeButton(url, text)
+	case inner == "subscribe-widget" || strings.HasPrefix(inner, "subscribe-widget:"):
+		caption := ""
+		if strings.HasPrefix(inner, "subscribe-widget:") {
+			caption = strings.TrimSpace(strings.TrimPrefix(inner, "subscribe-widget:"))
+		}
+		capNode := &pmNode{Type: "ctaCaption"}
+		if caption != "" {
+			capNode.Content = []*pmNode{{Type: "text", Text: caption}}
+		}
+		return &pmNode{
+			Type: "subscribeWidget",
+			Attrs: map[string]any{
+				"url":      "%%checkout_url%%",
+				"text":     "Subscribe",
+				"language": "en",
+			},
+			Content: []*pmNode{capNode},
+		}
+	}
+	return nil
+}
+
 // detectEmbed checks a single-line URL against known Substack embed providers
 // and returns the appropriate typed node (twitter2, youtube2, etc.).
 func detectEmbed(s string) *pmNode {
@@ -457,6 +560,9 @@ func isBlockStart(s string) bool {
 		return true
 	}
 	if s == "[paywall]" || s == "{{paywall}}" {
+		return true
+	}
+	if parseButtonDirective(s) != nil {
 		return true
 	}
 	if isOrderedLine(s) {

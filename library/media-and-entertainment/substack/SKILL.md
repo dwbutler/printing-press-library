@@ -123,6 +123,8 @@ These capabilities aren't available in any other tool for this API.
     --cover-image https://substackcdn.com/.../cover.jpg --json
   ```
 
+  Markdown bodies support Substack CTA directives, each on its own line, emitting the editor's native button nodes: `{{subscribe}}`, `{{share}}`, `{{comment}}`, `{{button:Text|https://url}}` (custom CTA button), and `{{subscribe-widget:Caption text}}` (the email-capture subscribe widget), plus `[paywall]`. A malformed directive falls through as visible literal text rather than being silently dropped.
+
 ### Portfolio & analytics (local columnar store)
 
 These commands read a **local SQLite store** populated by `portfolio sync`. The workflow is:
@@ -466,7 +468,7 @@ substack-pp-cli grep "reader question" --scope notes --since 2025-01-01 --limit 
 
 ## Auth Setup
 
-Substack uses a session cookie (substack.sid). The only path today is `auth login --chrome` (also accepts `--browser` as an alias) — it reads the cookie from your logged-in Chrome via pycookiecheat / cookies / cookie-scoop-cli and stores it in the OS keyring. There is no password login and no manual cookie-paste subcommand. If your cookie expires, re-run `auth login --chrome`.
+Substack uses a session cookie (substack.sid). The only path today is `auth login --chrome` (also accepts `--browser` as an alias) — it reads the cookie from your logged-in Chrome via pycookiecheat / cookies / cookie-scoop-cli and stores it in the CLI config file at `~/.config/substack-pp-cli/config.toml` (written `0600`, owner-only; server-refreshed cookies land in `~/.local/share/substack-pp-cli/cookies.json`). The credential is plaintext on disk — not the OS keyring — so protect those files like any session token. There is no password login and no manual cookie-paste subcommand. If your cookie expires, re-run `auth login --chrome`.
 
 Run `substack-pp-cli doctor` to verify setup.
 

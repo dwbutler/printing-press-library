@@ -62,8 +62,10 @@ func resolveOwnUserID(ctx context.Context, c *client.Client) (int64, error) {
 // markdownToProseMirror is a thin wrapper around markdownToProseMirrorExt
 // (in prosemirror.go) so existing call sites stay valid. The extended
 // converter handles headings, paragraphs, lists, blockquotes, code blocks,
-// LaTeX, inline marks (bold/italic/code/link), images, and Substack
-// directives ({{button}}, {{embed}}, {{pullquote}}, {{image}}, [paywall]).
+// LaTeX, inline marks (bold/italic/code/link), images, typed embeds
+// (Twitter/YouTube/Vimeo/Spotify/SoundCloud URLs on their own line), and
+// Substack CTA directives ([paywall], {{subscribe}}, {{share}}, {{comment}},
+// {{button:Text|url}}, {{subscribe-widget[:Caption]}}).
 func markdownToProseMirror(md string) string {
 	return markdownToProseMirrorExt(md)
 }
